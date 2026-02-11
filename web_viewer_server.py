@@ -17,7 +17,7 @@ import cv2
 # Add project root to path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 # Add GaussianAvatars root to path to resolve gaussian_renderer and flame_model
-sys.path.append("/home/yakov-m/GaussianAvatars")
+# sys.path.append("/home/yakov-m/GaussianAvatars")  # Not needed - using local modules
 
 from gaussian_renderer import GaussianModel, FlameGaussianModel
 from gaussian_renderer import render
@@ -850,10 +850,18 @@ if __name__ == '__main__':
     parser = ArgumentParser()
     parser.add_argument('--point-path', '-m', required=True, type=str)
     parser.add_argument('--port', type=int, default=7000)
+    parser.add_argument('--https', action='store_true', help='Enable HTTPS')
     parser.add_argument('--sh_degree', type=int, default=3)
     args = parser.parse_args()
     
     init_gaussians(args.point_path, args.sh_degree)
     
     print(f"Starting server on port {args.port}...")
-    app.run(host='0.0.0.0', port=args.port, debug=False, threaded=True)
+    if args.https:
+        import ssl
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain('cert.pem', 'key.pem')
+        print(f'Starting HTTPS server on port {args.port}...')
+        app.run(host='0.0.0.0', port=args.port, debug=False, threaded=True, ssl_context=context)
+    else:
+        app.run(host='0.0.0.0', port=args.port, debug=False, threaded=True)
