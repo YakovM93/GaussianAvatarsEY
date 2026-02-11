@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>API Test</title>
+</head>
+<body>
+    <h1>Testing GaussianAvatars API</h1>
+    <button onclick="testInfo()">Test /api/info</button>
+    <button onclick="testGaussianData()">Test /api/gaussian_data</button>
+    <pre id="output"></pre>
+
+    <script>
+        const output = document.getElementById('output');
+        
+        async function testInfo() {
+            output.textContent = 'Testing /api/info...\n';
+            try {
+                const response = await fetch('/api/info');
+                output.textContent += `Status: ${response.status}\n`;
+                const data = await response.json();
+                output.textContent += JSON.stringify(data, null, 2);
+            } catch (error) {
+                output.textContent += `Error: ${error.message}\n${error.stack}`;
+            }
+        }
+        
+        async function testGaussianData() {
+            output.textContent = 'Testing /api/gaussian_data...\n';
+            try {
+                const response = await fetch('/api/gaussian_data');
+                output.textContent += `Status: ${response.status}\n`;
+                output.textContent += `Headers: ${JSON.stringify([...response.headers], null, 2)}\n`;
+                const data = await response.json();
+                output.textContent += `Gaussians: ${data.num_points}\n`;
+                output.textContent += `Data keys: ${Object.keys(data).join(', ')}\n`;
+            } catch (error) {
+                output.textContent += `Error: ${error.message}\n${error.stack}`;
+            }
+        }
+    </script>
+</body>
+</html>

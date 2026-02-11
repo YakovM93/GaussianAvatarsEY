@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GaussianAvatars - Photorealistic Viewer</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #111;
+            color: white;
+            font-family: sans-serif;
+        }
+
+        #container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #render-image {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+        }
+
+        #controls {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            width: 300px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 15px;
+            border-radius: 8px;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+
+        .control-group {
+            margin-bottom: 15px;
+            border-bottom: 1px solid #444;
+            padding-bottom: 10px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 14px;
+        }
+
+        input[type="range"] {
+            width: 100%;
+        }
+
+        .slider-val {
+            float: right;
+            font-size: 12px;
+            color: #aaa;
+        }
+
+        h3 {
+            margin-top: 0;
+            font-size: 16px;
+            color: #4CAF50;
+        }
+
+        .row {
+            display: flex;
+            gap: 10px;
+        }
+
+        .col {
+            flex: 1;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="container">
+        <img id="render-image" src="" alt="Render Stream">
+    </div>
+
+    <div id="controls">
+        <h3>GaussianAvatars Viewer</h3>
+        <div id="status" style="color: #888; font-size: 12px; margin-bottom: 10px;">Ready</div>
+
+        <div class="control-group">
+            <label><input type="checkbox" id="chk-splatting" checked> Show Splatting</label>
+            <label><input type="checkbox" id="chk-mesh"> Show Mesh</label>
+
+            <label>Mesh Opacity <span id="val-opacity" class="slider-val">0.5</span></label>
+            <input type="range" id="rng-opacity" min="0" max="1" step="0.05" value="0.5">
+
+            <label>Scale Modifier <span id="val-scale" class="slider-val">1.0</span></label>
+            <input type="range" id="rng-scale" min="0.1" max="5" step="0.1" value="1.0">
+
+            <label>Mesh Color</label>
+            <input type="color" id="col-mesh" value="#ffffff">
+
+            <label>Background Color</label>
+            <input type="color" id="col-bg" value="#ffffff">
+        </div>
+
+        <div class="control-group" id="timeline-controls" style="display:none;">
+            <h3>Timeline</h3>
+            <div class="row">
+                <button id="btn-play-pause" style="width:40px;">&#9658;</button>
+                <button id="btn-prev-frame">&lt;</button>
+                <input type="range" id="rng-timestep" min="0" max="0" step="1" value="0" style="flex:1;">
+                <button id="btn-next-frame">&gt;</button>
+            </div>
+            <div style="text-align:center; font-size:12px; color:#aaa;">
+                Frame: <span id="val-timestep">0</span> / <span id="max-timestep">0</span>
+            </div>
+            <div id="buffer-status" style="font-size: 11px; color: #666; text-align:center;">
+                Buffer: <span id="buffer-ahead">0</span> frames ahead
+            </div>
+        </div>
+
+        <div class="control-group">
+            <h3>Recording</h3>
+            <label>Keyframes</label>
+            <select id="lst-keyframes" size="5"
+                style="width:100%; background:#222; color:white; border:1px solid #444;"></select>
+
+            <div class="row" style="margin-top:10px;">
+                <div class="col">
+                    <label>Cycles</label>
+                    <input type="number" id="inp-cycles" value="0" min="0" step="1" style="width:100%">
+                </div>
+                <div class="col">
+                    <label>Interval</label>
+                    <input type="number" id="inp-interval" value="1" min="1" step="1" style="width:100%">
+                </div>
+            </div>
+
+            <div class="row" style="margin-top:5px;">
+                <button id="btn-add-keyframe" class="col">Add</button>
+                <button id="btn-update-keyframe" class="col">Update</button>
+                <button id="btn-del-keyframe" class="col">Del</button>
+            </div>
+
+            <div class="row" style="margin-top:10px;">
+                <button id="btn-play-record" class="col">Play</button>
+                <button id="btn-export-traj" class="col">Export</button>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <h3>Camera</h3>
+            <div class="row">
+                <button id="btn-reset-cam" class="col">Reset</button>
+                <button id="btn-cache-cam" class="col">Cache</button>
+            </div>
+            <div class="row" style="margin-top:5px;">
+                <button id="btn-save-image" style="width:100%;">Save Image</button>
+            </div>
+        </div>
+
+        <div class="control-group" id="flame-controls" style="display:none;">
+            <h3>FLAME Controls</h3>
+            <label><input type="checkbox" id="chk-flame-control"> Enable Manual Control</label>
+
+            <label>Neck (Pitch/Yaw/Roll)</label>
+            <div class="row">
+                <div class="col">
+                    <input type="range" class="flame-pose" data-joint="neck" data-axis="0" min="-0.5" max="0.5"
+                        step="0.01" value="0">
+                    <div class="slider-val" style="float:none; text-align:center;">0.00</div>
+                </div>
+                <div class="col">
+                    <input type="range" class="flame-pose" data-joint="neck" data-axis="1" min="-0.5" max="0.5"
+                        step="0.01" value="0">
+                    <div class="slider-val" style="float:none; text-align:center;">0.00</div>
+                </div>
+                <div class="col">
+                    <input type="range" class="flame-pose" data-joint="neck" data-axis="2" min="-0.5" max="0.5"
+                        step="0.01" value="0">
+                    <div class="slider-val" style="float:none; text-align:center;">0.00</div>
+                </div>
+            </div>
+
+            <label>Jaw (Open/Side/Twist)</label>
+            <div class="row">
+                <div class="col">
+                    <input type="range" class="flame-pose" data-joint="jaw" data-axis="0" min="-0.5" max="0.5"
+                        step="0.01" value="0">
+                    <div class="slider-val" style="float:none; text-align:center;">0.00</div>
+                </div>
+                <div class="col">
+                    <input type="range" class="flame-pose" data-joint="jaw" data-axis="1" min="-0.5" max="0.5"
+                        step="0.01" value="0">
+                    <div class="slider-val" style="float:none; text-align:center;">0.00</div>
+                </div>
+                <div class="col">
+                    <input type="range" class="flame-pose" data-joint="jaw" data-axis="2" min="-0.5" max="0.5"
+                        step="0.01" value="0">
+                    <div class="slider-val" style="float:none; text-align:center;">0.00</div>
+                </div>
+            </div>
+
+            <label>Expressions</label>
+            <div id="expr-sliders">
+                <!-- Generated by JS -->
+            </div>
+
+            <button id="btn-reset-flame" style="width:100%; margin-top:10px; padding:5px;">Reset Face</button>
+        </div>
+    </div>
+
+    <!-- Three.js for Camera Control Logic (we don't render with it, just use it for math) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <script>
+        // --- Configuration ---
+        const API_RENDER = '/api/render';
+        const API_INIT = '/api/init_info';
+
+        // --- State ---
+        let isRendering = false;
+        let needsRender = true;
+
+        // Camera (Virtual)
+        const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(0, 0, 3);
+
+        // Controls
+        // We create a dummy DOM element for controls to attach to, so they handle mouse events
+        const controls = new THREE.OrbitControls(camera, document.getElementById('container'));
+        controls.enableDamping = false; // Disable damping for snappier response over network
+        controls.target.set(0, 0, 0);
+
+        // FLAME State
+        const flameState = {
+            neck: [0, 0, 0],
+            jaw: [0, 0, 0],
+            eyes: [0, 0, 0],
+            expr: new Array(10).fill(0)
+        };
+
+
+        // --- Initialization ---
+        async function init() {
+            try {
+                const res = await fetch(API_INIT);
+                const info = await res.json();
+
+                document.getElementById('status').innerText = `Loaded ${info.num_points} points.`;
+
+                // Auto-center camera
+                if (info.center && info.radius) {
+                    const center = new THREE.Vector3(...info.center);
+                    const radius = info.radius;
+
+                    // Position camera back by 2x radius
+                    const dist = radius * 2.0;
+                    camera.position.set(center.x, center.y, center.z + dist);
+                    camera.lookAt(center);
+
+                    // Update controls target
+                    controls.target.copy(center);
+                    controls.update();
+
+                    console.log(`Auto-centered camera at ${camera.position.toArray()} looking at ${center.toArray()}`);
+                }
+
+                // Timeline init
+                if (info.num_timesteps > 0) {
+                    document.getElementById('timeline-controls').style.display = 'block';
+                    document.getElementById('rng-timestep').max = info.num_timesteps - 1;
+                    document.getElementById('max-timestep').innerText = info.num_timesteps - 1;
+                }
+
+                if (info.has_flame) {
+                    document.getElementById('flame-controls').style.display = 'block';
+                    generateExprSliders();
+                }
+
+                // Load keyframes
+                updateKeyframeList();
+
+                // Start Render Loop
+                renderLoop();
+
+            } catch (e) {
+                document.getElementById('status').innerText = "Error connecting to server.";
+                console.error(e);
+            }
+        }
+
+        function generateExprSliders() {
+            const container = document.getElementById('expr-sliders');
+            for (let i = 0; i < 5; i++) {
+                const div = document.createElement('div');
+                div.innerHTML = `
+                    <label>Expr ${i + 1}</label>
+                    <div style="display:flex; align-items:center;">
+                        <input type="range" class="flame-expr" data-idx="${i}" min="-3" max="3" step="0.1" value="0" style="flex:1;">
+                        <span class="slider-val" style="width:40px; text-align:right;">0.00</span>
+                    </div>
+                `;
+                container.appendChild(div);
+            }
+
+            // Bind events
+            document.querySelectorAll('.flame-expr').forEach(el => {
+                el.addEventListener('input', (e) => {
+                    const idx = parseInt(e.target.dataset.idx);
+                    const val = parseFloat(e.target.value);
+                    flameState.expr[idx] = val;
+                    e.target.nextElementSibling.innerText = val.toFixed(2);
+                    needsRender = true;
+                });
+            });
+
+            document.querySelectorAll('.flame-pose').forEach(el => {
+                el.addEventListener('input', (e) => {
+                    const joint = e.target.dataset.joint;
+                    const axis = parseInt(e.target.dataset.axis);
+                    const val = parseFloat(e.target.value);
+                    flameState[joint][axis] = val;
+                    e.target.nextElementSibling.innerText = val.toFixed(2);
+                    needsRender = true;
+                });
+            });
+
+            document.getElementById('btn-reset-flame').addEventListener('click', () => {
+                flameState.neck = [0, 0, 0];
+                flameState.jaw = [0, 0, 0];
+                flameState.eyes = [0, 0, 0];
+                flameState.expr.fill(0);
+
+                document.querySelectorAll('input[type="range"]').forEach(el => {
+                    if (el.id.startsWith('rng')) return; // skip settings
+                    el.value = 0;
+                    // Reset value display if it exists
+                    if (el.nextElementSibling && el.nextElementSibling.classList.contains('slider-val')) {
+                        el.nextElementSibling.innerText = "0.00";
+                    }
+                });
+                needsRender = true;
+            });
+
+            // Add listener for checkbox
+            const chk = document.getElementById('chk-flame-control');
+            chk.addEventListener('change', () => {
+                updateFlameUI();
+                needsRender = true;
+            });
+
+            // Initial UI state
+            updateFlameUI();
+        }
+
+        function updateFlameUI() {
+            const enabled = document.getElementById('chk-flame-control').checked;
+            document.querySelectorAll('.flame-pose, .flame-expr').forEach(el => el.disabled = !enabled);
+            document.getElementById('btn-reset-flame').disabled = !enabled;
+        }
+
+        // --- Keyframes & Timeline ---
+        let isPlaying = false;
+        let playInterval = null;
+
+        async function updateKeyframeList() {
+            const res = await fetch('/api/keyframes');
+            const data = await res.json();
+            const lst = document.getElementById('lst-keyframes');
+            lst.innerHTML = '';
+            data.keyframes.forEach((k, i) => {
+                const opt = document.createElement('option');
+                opt.value = i;
+                opt.text = `Keyframe ${i} (Int: ${k.interval})`;
+                lst.appendChild(opt);
+            });
+        }
+
+        function getCameraParams() {
+            camera.updateMatrixWorld();
+            const viewMatrix = camera.matrixWorldInverse.elements;
+            return {
+                width: window.innerWidth,
+                height: window.innerHeight,
+                fovy: camera.fov,
+                view_matrix: Array.from(viewMatrix)
+            };
+        }
+
+        function setCameraParams(params) {
+            if (!params) return;
+
+            const viewMat = new THREE.Matrix4().fromArray(params.view_matrix);
+            const worldMat = viewMat.invert();
+
+            camera.position.setFromMatrixPosition(worldMat);
+            camera.quaternion.setFromRotationMatrix(worldMat);
+            camera.updateMatrixWorld();
+
+            if (params.fovy) {
+                camera.fov = params.fovy;
+                camera.updateProjectionMatrix();
+            }
+
+            controls.update();
+            needsRender = true;
+        }
+
+        async function updateRecordingSettings() {
+            const cycles = parseInt(document.getElementById('inp-cycles').value);
+            const interval = parseInt(document.getElementById('inp-interval').value);
+            await fetch('/api/recording_settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ cycles, interval })
+            });
+        }
+
+        // --- Render Loop ---
+        async function renderLoop() {
+            requestAnimationFrame(renderLoop);
+
+            if (isRendering) return;
+            if (!needsRender && !controls.updated) return;
+
+            isRendering = true;
+            controls.updated = false;
+
+            const payload = {
+                camera: getCameraParams(),
+                settings: {
+                    show_splatting: document.getElementById('chk-splatting').checked,
+                    show_mesh: document.getElementById('chk-mesh').checked,
+                    mesh_opacity: parseFloat(document.getElementById('rng-opacity').value),
+                    scale_modifier: parseFloat(document.getElementById('rng-scale').value)
+                },
+                flame_control_enabled: document.getElementById('chk-flame-control') ? document.getElementById('chk-flame-control').checked : false,
+                flame: flameState
+            };
+
+            try {
+                const res = await fetch('/api/render', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (res.ok) {
+                    const blob = await res.blob();
+                    const url = URL.createObjectURL(blob);
+                    const img = document.getElementById('render-image');
+                    img.onload = () => URL.revokeObjectURL(url);
+                    img.src = url;
+                }
+            } catch (e) {
+                console.error("Render failed:", e);
+            } finally {
+                isRendering = false;
+                needsRender = false;
+            }
+        }
+
+        // --- Event Listeners ---
+        controls.addEventListener('change', () => {
+            needsRender = true;
+            controls.updated = true;
+        });
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            needsRender = true;
+        });
+
+        // UI Bindings
+        document.getElementById('chk-splatting').addEventListener('change', () => needsRender = true);
+        document.getElementById('chk-mesh').addEventListener('change', () => needsRender = true);
+
+        document.getElementById('rng-opacity').addEventListener('input', (e) => {
+            document.getElementById('val-opacity').innerText = e.target.value;
+            needsRender = true;
+        });
+
+        document.getElementById('rng-scale').addEventListener('input', (e) => {
+            document.getElementById('val-scale').innerText = e.target.value;
+            needsRender = true;
+        });
+
+        // Colors
+        function hexToRgb(hex) {
+            const r = parseInt(hex.substr(1, 2), 16) / 255;
+            const g = parseInt(hex.substr(3, 2), 16) / 255;
+            const b = parseInt(hex.substr(5, 2), 16) / 255;
+            return [r, g, b];
+        }
+
+        document.getElementById('col-mesh').addEventListener('input', async (e) => {
+            await fetch('/api/set_colors', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ mesh_color: [...hexToRgb(e.target.value), 0.5] }) // Keep alpha 0.5 default
+            });
+            needsRender = true;
+        });
+
+        document.getElementById('col-bg').addEventListener('input', async (e) => {
+            await fetch('/api/set_colors', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ background_color: hexToRgb(e.target.value) })
+            });
+            needsRender = true;
+        });
+
+        // Timeline
+        document.getElementById('rng-timestep').addEventListener('input', async (e) => {
+            const t = parseInt(e.target.value);
+            document.getElementById('val-timestep').innerText = t;
+            await fetch('/api/set_timestep', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ timestep: t })
+            });
+            needsRender = true;
+        });
+
+        document.getElementById('btn-prev-frame').addEventListener('click', () => {
+            const rng = document.getElementById('rng-timestep');
+            rng.value = Math.max(0, parseInt(rng.value) - 1);
+            rng.dispatchEvent(new Event('input'));
+        });
+
+        document.getElementById('btn-next-frame').addEventListener('click', () => {
+            const rng = document.getElementById('rng-timestep');
+            rng.value = Math.min(parseInt(rng.max), parseInt(rng.value) + 1);
+            rng.dispatchEvent(new Event('input'));
+        });
+
+        document.getElementById('btn-play-pause').addEventListener('click', () => {
+            isPlaying = !isPlaying;
+            const btn = document.getElementById('btn-play-pause');
+
+            if (isPlaying) {
+                btn.innerHTML = '&#10074;&#10074;'; // Pause icon
+
+                playInterval = setInterval(async () => {
+                    const rng = document.getElementById('rng-timestep');
+                    let nextVal = parseInt(rng.value) + 1;
+                    if (nextVal > parseInt(rng.max)) {
+                        nextVal = 0; // Loop
+                    }
+                    rng.value = nextVal;
+                    document.getElementById('val-timestep').innerText = nextVal;
+
+                    // Just update timestep on server - normal render loop will get new frame
+                    await fetch('/api/set_timestep', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ timestep: nextVal })
+                    });
+                    needsRender = true;
+                }, 100); // ~10fps - simple and reliable
+
+            } else {
+                btn.innerHTML = '&#9658;'; // Play icon
+                clearInterval(playInterval);
+                playInterval = null;
+            }
+        });
+
+
+        // Keyframes
+        document.getElementById('btn-add-keyframe').addEventListener('click', async () => {
+            await fetch('/api/keyframes', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'add',
+                    camera: getCameraParams()
+                })
+            });
+            updateKeyframeList();
+        });
+
+        document.getElementById('btn-del-keyframe').addEventListener('click', async () => {
+            const lst = document.getElementById('lst-keyframes');
+            if (lst.selectedIndex < 0) return;
+            await fetch('/api/keyframes', {
+                method: 'DELETE',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ index: lst.selectedIndex })
+            });
+            updateKeyframeList();
+        });
+
+        document.getElementById('btn-update-keyframe').addEventListener('click', async () => {
+            const lst = document.getElementById('lst-keyframes');
+            if (lst.selectedIndex < 0) return;
+            await fetch('/api/keyframes', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'update',
+                    index: lst.selectedIndex,
+                    camera: getCameraParams()
+                })
+            });
+        });
+
+        document.getElementById('btn-export-traj').addEventListener('click', async () => {
+            const res = await fetch('/api/export_trajectory', { method: 'POST' });
+            const data = await res.json();
+            alert(data.message);
+        });
+
+        let isPlayingRecord = false;
+        document.getElementById('btn-play-record').addEventListener('click', async () => {
+            if (isPlayingRecord) {
+                isPlayingRecord = false;
+                document.getElementById('btn-play-record').innerText = "Play";
+                return;
+            }
+
+            isPlayingRecord = true;
+            document.getElementById('btn-play-record').innerText = "Stop";
+
+            let t = 0;
+            while (isPlayingRecord) {
+                const res = await fetch('/api/get_record_frame', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ timestep: t })
+                });
+                const data = await res.json();
+
+                if (data.error) {
+                    console.log("Playback finished or error:", data.error);
+                    break;
+                }
+
+                setCameraParams(data);
+
+                t++;
+                // 30 FPS roughly
+                await new Promise(r => setTimeout(r, 33));
+            }
+
+            isPlayingRecord = false;
+            document.getElementById('btn-play-record').innerText = "Play";
+        });
+
+        // Camera Cache
+        document.getElementById('btn-cache-cam').addEventListener('click', async () => {
+            await fetch('/api/cache_camera', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ camera: getCameraParams() })
+            });
+            alert("Camera pose cached!");
+        });
+
+        document.getElementById('btn-reset-cam').addEventListener('click', async () => {
+            const res = await fetch('/api/reset_camera', { method: 'POST' });
+            const data = await res.json();
+            if (data.camera) {
+                setCameraParams(data.camera);
+            } else {
+                alert("No cached camera found.");
+            }
+        });
+
+        document.getElementById('inp-cycles').addEventListener('change', updateRecordingSettings);
+        document.getElementById('inp-interval').addEventListener('change', updateRecordingSettings);
+
+        document.getElementById('btn-save-image').addEventListener('click', async () => {
+            const res = await fetch('/api/save_image', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ camera: getCameraParams() })
+            });
+            const data = await res.json();
+            if (data.success) {
+                alert(`Image saved to ${data.path}`);
+            } else {
+                alert(`Error saving image: ${data.error}`);
+            }
+        });
+
+        // Start
+        init();
+
+    </script>
+</body>
+
+</html>
